@@ -2,7 +2,19 @@
 
 import { use, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Activity, ArrowLeft, Dumbbell, FileText, Flame, UserRound, Zap } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import {
+  Activity,
+  ArrowLeft,
+  Dumbbell,
+  FileText,
+  Flame,
+  Loader2,
+  Pencil,
+  Trash2,
+  UserRound,
+  Zap,
+} from 'lucide-react';
 import {
   Breadcrumb,
   Card,
@@ -10,7 +22,8 @@ import {
   PageHeader,
   SectionCard,
 } from '@/components/ui/Primitives';
-import { getHealthById } from '@/lib/actions/health';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { deleteHealthAssessment, getHealthById } from '@/lib/actions/health';
 import { HealthAssessment } from '@/types';
 import {
   calculateAge,
@@ -21,6 +34,10 @@ import {
   getSkeletalMuscleCategory,
   getSubcutaneousFatCategory,
 } from '@/lib/utils';
+import { useAuth } from '@/components/auth/AuthProvider';
+import { useDemoState } from '@/components/auth/DemoStateProvider';
+import { EditHealthModal } from '@/components/health/EditHealthModal';
+import { toast } from 'sonner';
 
 function BMIGauge({ bmi }: { bmi: number }) {
   const { label, color } = getBMICategory(bmi);
@@ -49,14 +66,45 @@ function BMIGauge({ bmi }: { bmi: number }) {
 
 export default function HealthDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
+  const router = useRouter();
+  const { profile } = useAuth();
+  const isDemo = profile?.email === 'demo@redix.media';
+  const demo = useDemoState();
+
   const [assessment, setAssessment] = useState<HealthAssessment | null>(null);
   const [loading, setLoading] = useState(true);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const [editSection, setEditSection] = useState<'metrics' | 'segmental' | 'metabolism' | 'notes'>('metrics');
+
+  const handleDelete = async () => {
+    setIsDeleting(true);
+    try {
+      if (isDemo) {
+        demo.deleteHealthAssessment(id);
+        toast.success('Health assessment deleted successfully (Demo Mode)');
+        router.push('/health');
+        return;
+      }
+      await deleteHealthAssessment(id);
+      toast.success('Health assessment deleted successfully');
+      router.push('/health');
+    } catch (err: any) {
+      toast.error(err instanceof Error ? err.message : 'Failed to delete health assessment.');
+      setIsDeleting(false);
+    }
+  };
 
   useEffect(() => {
+    if (isDemo) {
+      setAssessment(demo.getHealthById(id));
+      setLoading(false);
+      return;
+    }
     getHealthById(id)
       .then(setAssessment)
       .finally(() => setLoading(false));
-  }, [id]);
+  }, [id, isDemo]);
 
   if (loading) return <LoadingSpinner />;
   if (!assessment) return <div className="empty-state"><p className="card-title">Assessment not found</p></div>;
@@ -103,9 +151,42 @@ export default function HealthDetailPage({ params }: { params: Promise<{ id: str
         title="Health assessment"
         subtitle={`Recorded ${formatDate(assessment.created_at)}`}
         action={
-          <Link href="/health" className="btn btn-secondary">
-            <ArrowLeft className="h-4 w-4" /> Back
-          </Link>
+          <div className="flex items-center gap-2">
+            <Link href="/health" className="btn btn-secondary">
+              <ArrowLeft className="h-4 w-4" /> Back
+            </Link>
+            <button
+              type="button"
+              onClick={() => {
+                setEditSection('metrics');
+                setIsEditModalOpen(true);
+              }}
+              className="btn btn-secondary"
+              id="edit-health-assessment-btn"
+            >
+              <Pencil className="h-4 w-4" /> Edit
+            </button>
+            <ConfirmDialog
+              title="Delete health assessment?"
+              description="Are you sure you want to permanently delete this health assessment record? This action cannot be undone."
+              onConfirm={() => void handleDelete()}
+              trigger={
+                <button
+                  type="button"
+                  className="btn btn-danger"
+                  disabled={isDeleting}
+                  id="delete-health-assessment-btn"
+                >
+                  {isDeleting ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Trash2 className="h-4 w-4" />
+                  )}
+                  Delete
+                </button>
+              }
+            />
+          </div>
         }
       />
 
@@ -127,7 +208,22 @@ export default function HealthDetailPage({ params }: { params: Promise<{ id: str
           title="Body metrics & fat evaluation"
           description="Basic measurements captured during this assessment."
           icon={<Activity className="h-5 w-5" />}
+          action={
+            <button
+              type="button"
+              onClick={() => {
+                setEditSection('metrics');
+                setIsEditModalOpen(true);
+              }}
+              className="btn btn-secondary btn-sm"
+              id="edit-body-metrics-btn"
+            >
+              <Pencil className="h-3.5 w-3.5" />
+              <span>Edit</span>
+            </button>
+          }
         >
+
           <div className="metric-grid">
             {[
               { label: 'Height', value: assessment.height ? `${assessment.height} cm` : '-' },
@@ -175,6 +271,19 @@ export default function HealthDetailPage({ params }: { params: Promise<{ id: str
             title="Subcutaneous Fat Breakdown (%)"
             description="Segmental subcutaneous fat measurements (Whole Body, Trunk, Arms, Leg)."
             icon={<Flame className="h-5 w-5 text-amber-500" />}
+            action={
+              <button
+                type="button"
+                onClick={() => {
+                  setEditSection('segmental');
+                  setIsEditModalOpen(true);
+                }}
+                className="btn btn-secondary btn-sm"
+              >
+                <Pencil className="h-3.5 w-3.5" />
+                <span>Edit</span>
+              </button>
+            }
           >
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
               {[
@@ -213,6 +322,19 @@ export default function HealthDetailPage({ params }: { params: Promise<{ id: str
             title="Resting Metabolism (RM)"
             description="Metabolic rate and daily energy baseline."
             icon={<Zap className="h-5 w-5 text-orange-500" />}
+            action={
+              <button
+                type="button"
+                onClick={() => {
+                  setEditSection('metabolism');
+                  setIsEditModalOpen(true);
+                }}
+                className="btn btn-secondary btn-sm"
+              >
+                <Pencil className="h-3.5 w-3.5" />
+                <span>Edit</span>
+              </button>
+            }
           >
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
@@ -238,6 +360,19 @@ export default function HealthDetailPage({ params }: { params: Promise<{ id: str
             title="RM Skeletal Muscle Breakdown (%)"
             description="Segmental skeletal muscle measurements (Whole Body, Trunk, Arms, Leg)."
             icon={<Dumbbell className="h-5 w-5 text-indigo-500" />}
+            action={
+              <button
+                type="button"
+                onClick={() => {
+                  setEditSection('segmental');
+                  setIsEditModalOpen(true);
+                }}
+                className="btn btn-secondary btn-sm"
+              >
+                <Pencil className="h-3.5 w-3.5" />
+                <span>Edit</span>
+              </button>
+            }
           >
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
               {[
@@ -275,6 +410,19 @@ export default function HealthDetailPage({ params }: { params: Promise<{ id: str
             title="Medical information"
             description="Notes relevant to training and member care."
             icon={<FileText className="h-5 w-5" />}
+            action={
+              <button
+                type="button"
+                onClick={() => {
+                  setEditSection('notes');
+                  setIsEditModalOpen(true);
+                }}
+                className="btn btn-secondary btn-sm"
+              >
+                <Pencil className="h-3.5 w-3.5" />
+                <span>Edit</span>
+              </button>
+            }
           >
             <div className="space-y-4">
               {[
@@ -291,6 +439,17 @@ export default function HealthDetailPage({ params }: { params: Promise<{ id: str
           </SectionCard>
         )}
       </div>
+
+      {/* Edit Health Assessment Modal */}
+      {assessment && (
+        <EditHealthModal
+          isOpen={isEditModalOpen}
+          assessment={assessment}
+          onClose={() => setIsEditModalOpen(false)}
+          onSuccess={(updated) => setAssessment(updated)}
+          defaultSection={editSection}
+        />
+      )}
     </div>
   );
 }

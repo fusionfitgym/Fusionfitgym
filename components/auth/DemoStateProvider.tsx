@@ -88,6 +88,8 @@ interface DemoStateContextType {
   getHealthByMember: (memberId: string) => HealthAssessment[];
   getHealthById: (id: string) => HealthAssessment | null;
   createHealthAssessment: (values: any) => HealthAssessment;
+  updateHealthAssessment: (id: string, values: any) => HealthAssessment;
+  deleteHealthAssessment: (id: string) => void;
   
   getParqByMember: (memberId: string) => ParqResponse[];
   getParqById: (id: string) => ParqResponse | null;
@@ -1338,6 +1340,36 @@ export function DemoStateProvider({ children }: { children: React.ReactNode }) {
     return newAss;
   };
 
+  const updateHealthAssessment = (id: string, values: any) => {
+    let bmi: number | undefined;
+    if (values.height && values.weight) {
+      const heightM = Number(values.height) / 100;
+      bmi = parseFloat((Number(values.weight) / (heightM * heightM)).toFixed(1));
+    }
+    let updatedAss: HealthAssessment | null = null;
+    setHealthAssessments(prev =>
+      prev.map(h => {
+        if (h.id === id) {
+          const item: HealthAssessment = {
+            ...h,
+            ...values,
+            bmi: values.bmi !== undefined ? values.bmi : (bmi !== undefined ? bmi : h.bmi),
+          };
+          updatedAss = item;
+          return item;
+        }
+        return h;
+      })
+    );
+    return updatedAss || ({} as HealthAssessment);
+  };
+
+  const deleteHealthAssessment = (id: string) => {
+    setHealthAssessments(prev => prev.filter(h => h.id !== id));
+  };
+
+
+
   const getParqByMember = (memberId: string) => {
     return parqResponses.filter(p => p.member_id === memberId);
   };
@@ -1935,6 +1967,8 @@ export function DemoStateProvider({ children }: { children: React.ReactNode }) {
         getHealthByMember,
         getHealthById,
         createHealthAssessment,
+        updateHealthAssessment,
+        deleteHealthAssessment,
         
         getParqByMember,
         getParqById,

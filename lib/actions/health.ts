@@ -51,3 +51,47 @@ export async function createHealthAssessment(values: HealthFormValues): Promise<
   if (error) throw error;
   return data as HealthAssessment;
 }
+
+export type UpdateHealthAssessmentInput = Partial<
+  Omit<HealthAssessment, 'id' | 'created_at' | 'member'>
+>;
+
+export async function updateHealthAssessment(
+  id: string,
+  values: UpdateHealthAssessmentInput
+): Promise<HealthAssessment> {
+  const supabase = await createClient();
+  let bmi: number | null | undefined = undefined;
+  if (values.height && values.weight) {
+    bmi = calculateBMI(Number(values.weight), Number(values.height));
+  } else if (values.height === null || values.weight === null) {
+    bmi = null;
+  }
+
+  const payload: Record<string, any> = { ...values };
+  if (bmi !== undefined) {
+    payload.bmi = bmi;
+  }
+
+  const { data, error } = await supabase
+    .from('health_assessments')
+    .update(payload)
+    .eq('id', id)
+    .select('*, member:members(full_name, gender, dob)')
+    .single();
+
+  if (error) throw error;
+  return data as HealthAssessment;
+}
+
+export async function deleteHealthAssessment(id: string): Promise<void> {
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from('health_assessments')
+    .delete()
+    .eq('id', id);
+
+  if (error) throw error;
+}
+
+

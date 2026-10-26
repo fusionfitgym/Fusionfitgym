@@ -2,21 +2,50 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ArrowRight, HeartPulse, Plus } from 'lucide-react';
+import { ArrowRight, HeartPulse, Plus, Trash2 } from 'lucide-react';
 import { EmptyState, LoadingSpinner, PageHeader } from '@/components/ui/Primitives';
-import { getHealthAssessments } from '@/lib/actions/health';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { deleteHealthAssessment, getHealthAssessments } from '@/lib/actions/health';
 import { HealthAssessment } from '@/types';
 import { formatDate, getBMICategory } from '@/lib/utils';
+import { useAuth } from '@/components/auth/AuthProvider';
+import { useDemoState } from '@/components/auth/DemoStateProvider';
+import { toast } from 'sonner';
 
 export default function HealthPage() {
+  const { profile } = useAuth();
+  const isDemo = profile?.email === 'demo@redix.media';
+  const demo = useDemoState();
+
   const [assessments, setAssessments] = useState<HealthAssessment[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    if (isDemo) {
+      setAssessments(demo.healthAssessments);
+      setLoading(false);
+      return;
+    }
     getHealthAssessments()
       .then(setAssessments)
       .finally(() => setLoading(false));
-  }, []);
+  }, [isDemo, demo.healthAssessments]);
+
+  async function handleDelete(id: string) {
+    try {
+      if (isDemo) {
+        demo.deleteHealthAssessment(id);
+        setAssessments((prev) => prev.filter((a) => a.id !== id));
+        toast.success('Health assessment deleted successfully (Demo Mode)');
+        return;
+      }
+      await deleteHealthAssessment(id);
+      setAssessments((prev) => prev.filter((a) => a.id !== id));
+      toast.success('Health assessment deleted successfully');
+    } catch (err: any) {
+      toast.error(err instanceof Error ? err.message : 'Failed to delete health assessment.');
+    }
+  }
 
   return (
     <div className="page page-enter">
@@ -90,9 +119,26 @@ export default function HealthPage() {
                       </td>
                       <td className="hidden xl:table-cell">{formatDate(assessment.created_at)}</td>
                       <td className="text-right">
-                        <Link href={`/health/${assessment.id}`} className="btn btn-ghost btn-sm">
-                          View <ArrowRight className="h-3.5 w-3.5" />
-                        </Link>
+                        <div className="flex items-center justify-end gap-1.5">
+                          <Link href={`/health/${assessment.id}`} className="btn btn-ghost btn-sm">
+                            View <ArrowRight className="h-3.5 w-3.5" />
+                          </Link>
+                          <ConfirmDialog
+                            title="Delete health assessment?"
+                            description="Are you sure you want to delete this health assessment record? This action cannot be undone."
+                            onConfirm={() => void handleDelete(assessment.id)}
+                            trigger={
+                              <button
+                                type="button"
+                                className="btn btn-ghost btn-sm text-red-600 hover:bg-red-50 hover:text-red-700 dark:hover:bg-red-950/30"
+                                title="Delete assessment"
+                                aria-label="Delete assessment"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            }
+                          />
+                        </div>
                       </td>
                     </tr>
                   );
@@ -128,10 +174,25 @@ export default function HealthPage() {
                       <p className="mt-1 text-sm font-semibold text-slate-900">{assessment.skeletal_muscle_whole_body ? `${assessment.skeletal_muscle_whole_body}%` : '-'}</p>
                     </div>
                   </div>
-                  <div className="mobile-record-actions">
-                    <Link href={`/health/${assessment.id}`} className="btn btn-secondary btn-sm">
+                  <div className="mobile-record-actions flex items-center justify-between gap-2">
+                    <Link href={`/health/${assessment.id}`} className="btn btn-secondary btn-sm flex-1 justify-center">
                       View details
                     </Link>
+                    <ConfirmDialog
+                      title="Delete health assessment?"
+                      description="Are you sure you want to delete this health assessment record? This action cannot be undone."
+                      onConfirm={() => void handleDelete(assessment.id)}
+                      trigger={
+                        <button
+                          type="button"
+                          className="btn btn-danger btn-sm"
+                          title="Delete assessment"
+                          aria-label="Delete assessment"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      }
+                    />
                   </div>
                 </article>
               );

@@ -200,7 +200,7 @@ function NewHealthForm() {
                 const cat = getBodyFatCategory(Number(bodyFat), gender);
                 return (
                   <div className="mt-2 flex items-center justify-between">
-                    <span className="text-2xl font-bold text-slate-900">{bodyFat}%</span>
+                    <span className="text-2xl font-bold text-slate-900">{String(bodyFat)}%</span>
                     <span className="badge font-bold px-3 py-1 text-sm rounded-full" style={{ background: `${cat.color}18`, color: cat.color }}>
                       {cat.label}
                     </span>

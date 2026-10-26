@@ -39,8 +39,8 @@ import { toast } from 'sonner';
 import { Breadcrumb, PageHeader } from '@/components/ui/Primitives';
 import { checkSystemStatus, SystemStatus } from '@/lib/actions/about';
 
-const PRODUCT_VERSION = 'v1.0.0';
-const RELEASE_DATE = 'June 23, 2026';
+const PRODUCT_VERSION = 'v1.1.0';
+const RELEASE_DATE = 'October 26, 2026';
 const BUILD_TYPE = 'Production (Stable)';
 
 export default function AboutPage() {
@@ -48,6 +48,7 @@ export default function AboutPage() {
   const [checkingUpdates, setCheckingUpdates] = useState(false);
   const [showLicenseModal, setShowLicenseModal] = useState(false);
   const [showSysInfoModal, setShowSysInfoModal] = useState(false);
+  const [showChangelogModal, setShowChangelogModal] = useState(false);
   
   // Live status state
   const [systemStatus, setSystemStatus] = useState<SystemStatus | null>(null);
@@ -83,8 +84,9 @@ export default function AboutPage() {
     setCheckingUpdates(true);
     setTimeout(() => {
       setCheckingUpdates(false);
-      toast.info('You are currently running the latest version (v1.0.0).');
-    }, 1500);
+      setShowChangelogModal(true);
+      toast.success(`FusionFit is up to date (${PRODUCT_VERSION})!`);
+    }, 1000);
   };
 
   return (
@@ -468,7 +470,7 @@ export default function AboutPage() {
                   <ModalRow label="Framework" value="Next.js 15 App Router" />
                   <ModalRow label="Bundler" value="Turbopack (Rust)" />
                   <ModalRow label="TypeScript" value="Strict, ES2022" mono />
-                  <ModalRow label="PWA" value="Service Worker v1.0.0" />
+                  <ModalRow label="PWA" value="Service Worker v1.1.0" />
                 </div>
               </div>
             </div>
@@ -508,7 +510,7 @@ export default function AboutPage() {
               <div className="rounded-2xl bg-slate-50 dark:bg-zinc-900/60 border border-slate-100 dark:border-zinc-800/60 p-5">
                 <p className="font-bold text-slate-900 dark:text-white mb-2 text-sm">1. End-User License Agreement</p>
                 <p className="text-sm text-slate-600 dark:text-zinc-300 leading-relaxed mb-2">
-                  This Software License is a legally binding contract between <strong className="text-slate-800 dark:text-white">FusionFit Technologies (developed by Ihsan)</strong> and <strong className="text-slate-800 dark:text-white">Fusion Fit Multi Gym</strong>.
+                  This Software License is a legally binding contract between <strong className="text-slate-800 dark:text-white">Redix Media (developed by Ihsan)</strong> and <strong className="text-slate-800 dark:text-white">Fusion Fit Multi Gym</strong>.
                 </p>
                 <p className="text-sm text-slate-600 dark:text-zinc-300 leading-relaxed">
                   Subject to full compliance with terms, the Developer grants a non-exclusive, non-transferable, single-site commercial license to deploy and execute FusionFit ERP for internal gym administration.
@@ -539,6 +541,84 @@ export default function AboutPage() {
                 type="button"
                 onClick={() => setShowLicenseModal(false)}
                 className="inline-flex h-10 items-center justify-center rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-slate-700 dark:text-zinc-200 px-5 text-sm font-semibold transition-colors cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ─── WHAT'S NEW / CHANGELOG MODAL ─── */}
+      {showChangelogModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm px-4 animate-enter">
+          <div className="bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 w-full max-w-lg rounded-3xl p-7 shadow-[0_24px_64px_rgba(0,0,0,0.2)] relative">
+            <button
+              onClick={() => setShowChangelogModal(false)}
+              className="absolute right-5 top-5 flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:text-zinc-500 dark:hover:text-white dark:hover:bg-zinc-800 transition-all cursor-pointer"
+            >
+              <X className="h-4 w-4" />
+            </button>
+
+            <div className="flex items-center gap-2.5 mb-1">
+              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-amber-500/10 text-amber-500 font-bold text-xs">
+                {PRODUCT_VERSION}
+              </span>
+              <h3 className="text-xl font-bold text-slate-900 dark:text-white">
+                What&apos;s new in {PRODUCT_VERSION}
+              </h3>
+            </div>
+            <p className="text-sm text-slate-500 dark:text-zinc-400 mb-5">
+              Released on {RELEASE_DATE} &bull; Production Stable
+            </p>
+
+            <div className="space-y-3 max-h-[380px] overflow-y-auto pr-1">
+              <div className="rounded-2xl bg-slate-50 dark:bg-zinc-900/60 border border-slate-100 dark:border-zinc-800/60 p-4">
+                <div className="flex items-center gap-2 mb-1.5 font-bold text-sm text-slate-900 dark:text-white">
+                  <HeartPulse className="h-4 w-4 text-rose-500" />
+                  Health Assessments Management
+                </div>
+                <p className="text-xs text-slate-600 dark:text-zinc-300 leading-relaxed">
+                  Added comprehensive Edit & Delete options for health assessments with real-time recalculation of BMI, segmental subcutaneous fat, resting metabolism (RM), and skeletal muscle.
+                </p>
+              </div>
+
+              <div className="rounded-2xl bg-slate-50 dark:bg-zinc-900/60 border border-slate-100 dark:border-zinc-800/60 p-4">
+                <div className="flex items-center gap-2 mb-1.5 font-bold text-sm text-slate-900 dark:text-white">
+                  <Users className="h-4 w-4 text-blue-500" />
+                  Staff Management Suite
+                </div>
+                <p className="text-xs text-slate-600 dark:text-zinc-300 leading-relaxed">
+                  Full employee administration, shift tracking, salary distributions, and biometric punch synchronization.
+                </p>
+              </div>
+
+              <div className="rounded-2xl bg-slate-50 dark:bg-zinc-900/60 border border-slate-100 dark:border-zinc-800/60 p-4">
+                <div className="flex items-center gap-2 mb-1.5 font-bold text-sm text-slate-900 dark:text-white">
+                  <ShieldCheck className="h-4 w-4 text-emerald-500" />
+                  Licensing & Contract Declarations
+                </div>
+                <p className="text-xs text-slate-600 dark:text-zinc-300 leading-relaxed">
+                  Updated commercial software license agreement between Redix Media (developed by Ihsan) and Fusion Fit Multi Gym.
+                </p>
+              </div>
+
+              <div className="rounded-2xl bg-slate-50 dark:bg-zinc-900/60 border border-slate-100 dark:border-zinc-800/60 p-4">
+                <div className="flex items-center gap-2 mb-1.5 font-bold text-sm text-slate-900 dark:text-white">
+                  <Zap className="h-4 w-4 text-amber-500" />
+                  Performance & Stability
+                </div>
+                <p className="text-xs text-slate-600 dark:text-zinc-300 leading-relaxed">
+                  Faster data loads, enhanced responsive mobile card layouts, and improved biometric sync stability.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex justify-end pt-4 mt-5 border-t border-slate-100 dark:border-zinc-800/60">
+              <button
+                type="button"
+                onClick={() => setShowChangelogModal(false)}
+                className="inline-flex h-10 items-center justify-center rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-zinc-200 text-white dark:text-zinc-900 px-5 text-sm font-semibold transition-colors cursor-pointer"
               >
                 Close
               </button>
