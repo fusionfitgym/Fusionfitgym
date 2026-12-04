@@ -374,10 +374,8 @@ export async function updateInvoice(
       user.id
     );
 
-    revalidatePath('/');
-    revalidatePath('/invoices');
-    revalidatePath(`/invoices/${id}`);
-    revalidatePath('/sms');
+    // Revalidate only the public token routes now; dashboard routes are revalidated
+    // after the user responds to the post-edit SMS prompt so the dialog is not interrupted.
     revalidatePath(`/invoice/${newToken}`);
     revalidatePath(`/i/${newToken}`);
     if (existing.invoice_token) {
@@ -390,6 +388,13 @@ export async function updateInvoice(
     console.error('Unexpected error updating invoice:', err);
     return { error: err instanceof Error ? err.message : 'An unexpected error occurred.' };
   }
+}
+
+export async function revalidateInvoiceAfterEdit(id: string): Promise<void> {
+  revalidatePath('/');
+  revalidatePath('/invoices');
+  revalidatePath(`/invoices/${id}`);
+  revalidatePath('/sms');
 }
 
 export async function updateInvoiceStatus(id: string, status: Invoice['status']): Promise<void> {

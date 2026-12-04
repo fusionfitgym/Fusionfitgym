@@ -35,6 +35,7 @@ import { SmsSendButton } from '@/components/ui/SmsSendButton';
 import { 
   getInvoiceById, 
   updateInvoice,
+  revalidateInvoiceAfterEdit,
   updateInvoiceStatus, 
   ensureInvoiceToken,
   regenerateInvoiceToken,
@@ -204,6 +205,26 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
     setSmsModalOpen(true);
   };
 
+  const finishPostEditRefresh = async () => {
+    if (!isDemo) {
+      try {
+        await revalidateInvoiceAfterEdit(id);
+      } catch (err) {
+        console.error('Failed to revalidate invoice routes after edit:', err);
+      }
+    }
+    router.refresh();
+  };
+
+  const handleCloseSmsModal = async () => {
+    const shouldRefresh = smsAfterEdit;
+    setSmsModalOpen(false);
+    setSmsAfterEdit(false);
+    if (shouldRefresh) {
+      await finishPostEditRefresh();
+    }
+  };
+
   const handleConfirmSendSMS = async (params: {
     includeCorrectionNote: boolean;
     correctionNote: string;
@@ -214,6 +235,7 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
       toast.error('Member phone number is missing');
       return;
     }
+    const shouldRefresh = smsAfterEdit;
     setSendingSMS(true);
     try {
       if (isDemo) {
@@ -224,6 +246,10 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
             : 'Invoice SMS sent successfully (Demo Mode)'
         );
         setSmsModalOpen(false);
+        setSmsAfterEdit(false);
+        if (shouldRefresh) {
+          router.refresh();
+        }
       } else {
         const res = await sendManualInvoiceSMS(invoice.id, {
           customMessage: params.message,
@@ -237,6 +263,10 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
               : 'Invoice SMS sent successfully'
           );
           setSmsModalOpen(false);
+          setSmsAfterEdit(false);
+          if (shouldRefresh) {
+            await finishPostEditRefresh();
+          }
         } else {
           toast.error(res.error || 'Failed to send SMS');
         }
@@ -498,118 +528,119 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
       <PageHeader
         title={invoice.invoice_number}
         subtitle={`Created ${formatDate(invoice.created_at)}`}
-        action={
-          <div className="flex flex-wrap gap-2 no-print">
-            <Link href="/invoices" className="btn btn-secondary">
-              <ArrowLeft className="h-4 w-4" /> Back
-            </Link>
-
-            <button
-              type="button"
-              onClick={handleOpenPublicInvoice}
-              className="btn btn-secondary text-indigo-600 hover:text-indigo-700"
-            >
-              <ExternalLink className="mr-1.5 h-4 w-4" />
-              Open Invoice
-            </button>
-
-            <button
-              type="button"
-              onClick={handleCopyLink}
-              className="btn btn-secondary"
-            >
-              <Copy className="mr-1.5 h-4 w-4" />
-              Copy Link
-            </button>
-
-            <button
-              type="button"
-              onClick={() => window.print()}
-              className="btn btn-secondary"
-            >
-              <Printer className="mr-2 h-4 w-4" />
-              Print
-            </button>
-
-            <button
-              type="button"
-              onClick={handleWhatsAppShare}
-              className="btn btn-secondary text-green-700 hover:text-green-800"
-            >
-              <Share2 className="mr-2 h-4 w-4" />
-              WhatsApp
-            </button>
-
-            <button
-              type="button"
-              onClick={handleEmailShare}
-              className="btn btn-secondary text-blue-700 hover:text-blue-800"
-            >
-              <Send className="mr-2 h-4 w-4" />
-              Email
-            </button>
-
-            <button
-              type="button"
-              onClick={openSmsPrompt}
-              disabled={sendingSMS}
-              className="btn btn-secondary text-amber-700 hover:text-amber-800"
-            >
-              {sendingSMS ? (
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-              ) : (
-                <MessageSquare className="mr-2 h-4 w-4" />
-              )}
-              {hasEditedInvoice ? 'Send Corrected SMS' : 'SMS'}
-            </button>
-
-            {invoice.status !== 'Cancelled' && (
-              <button
-                type="button"
-                onClick={() => setEditModalOpen(true)}
-                className="btn btn-secondary text-amber-700 hover:text-amber-800"
-              >
-                <Pencil className="mr-2 h-4 w-4" />
-                Edit
-              </button>
-            )}
-
-            {invoice.status !== 'Cancelled' && (
-              <button
-                type="button"
-                onClick={handleDuplicate}
-                disabled={duplicating}
-                className="btn btn-secondary"
-              >
-                {duplicating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Copy className="mr-2 h-4 w-4" />}
-                Duplicate
-              </button>
-            )}
-
-            {invoice.status !== 'Cancelled' && (
-              <button
-                type="button"
-                onClick={handleCancel}
-                disabled={cancelling}
-                className="btn btn-secondary hover:bg-red-50 text-red-600 hover:text-red-700 hover:border-red-300"
-              >
-                {cancelling ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="mr-2 h-4 w-4" />}
-                Cancel
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={handleDownloadPDF}
-              disabled={downloading}
-              className="btn btn-primary"
-            >
-              {downloading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
-              Download PDF
-            </button>
-          </div>
-        }
+        className="mb-4"
       />
+
+      <div className="mb-6 flex flex-wrap items-center gap-2 no-print">
+        <Link href="/invoices" className="btn btn-secondary">
+          <ArrowLeft className="h-4 w-4" />
+          Back
+        </Link>
+
+        <button
+          type="button"
+          onClick={handleOpenPublicInvoice}
+          className="btn btn-secondary text-indigo-600 hover:text-indigo-700"
+        >
+          <ExternalLink className="h-4 w-4" />
+          Open Invoice
+        </button>
+
+        <button
+          type="button"
+          onClick={handleCopyLink}
+          className="btn btn-secondary"
+        >
+          <Copy className="h-4 w-4" />
+          Copy Link
+        </button>
+
+        <button
+          type="button"
+          onClick={() => window.print()}
+          className="btn btn-secondary"
+        >
+          <Printer className="h-4 w-4" />
+          Print
+        </button>
+
+        <button
+          type="button"
+          onClick={handleWhatsAppShare}
+          className="btn btn-secondary text-green-700 hover:text-green-800"
+        >
+          <Share2 className="h-4 w-4" />
+          WhatsApp
+        </button>
+
+        <button
+          type="button"
+          onClick={handleEmailShare}
+          className="btn btn-secondary text-blue-700 hover:text-blue-800"
+        >
+          <Send className="h-4 w-4" />
+          Email
+        </button>
+
+        <button
+          type="button"
+          onClick={openSmsPrompt}
+          disabled={sendingSMS}
+          className="btn btn-secondary text-amber-700 hover:text-amber-800"
+        >
+          {sendingSMS ? (
+            <Loader2 className="h-4 w-4 animate-spin" />
+          ) : (
+            <MessageSquare className="h-4 w-4" />
+          )}
+          {hasEditedInvoice ? 'Send Corrected SMS' : 'SMS'}
+        </button>
+
+        {invoice.status !== 'Cancelled' && (
+          <button
+            type="button"
+            onClick={() => setEditModalOpen(true)}
+            className="btn btn-secondary text-amber-700 hover:text-amber-800"
+          >
+            <Pencil className="h-4 w-4" />
+            Edit
+          </button>
+        )}
+
+        {invoice.status !== 'Cancelled' && (
+          <button
+            type="button"
+            onClick={handleDuplicate}
+            disabled={duplicating}
+            className="btn btn-secondary"
+          >
+            {duplicating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Copy className="h-4 w-4" />}
+            Duplicate
+          </button>
+        )}
+
+        {invoice.status !== 'Cancelled' && (
+          <button
+            type="button"
+            onClick={handleCancel}
+            disabled={cancelling}
+            className="btn btn-secondary hover:bg-red-50 text-red-600 hover:text-red-700 hover:border-red-300"
+          >
+            {cancelling ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
+            Cancel
+          </button>
+        )}
+
+        <button
+          type="button"
+          onClick={handleDownloadPDF}
+          disabled={downloading}
+          className="btn btn-primary"
+        >
+          {downloading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+          Download PDF
+        </button>
+      </div>
 
       <div className="page-stack">
         {/* Redesigned Premium A4 Preview Card */}
@@ -1069,7 +1100,7 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
           afterEdit={smsAfterEdit}
           defaultIncludeCorrectionNote={smsAfterEdit || hasEditedInvoice}
           sending={sendingSMS}
-          onClose={() => setSmsModalOpen(false)}
+          onClose={() => void handleCloseSmsModal()}
           onConfirmSend={handleConfirmSendSMS}
         />
       )}
