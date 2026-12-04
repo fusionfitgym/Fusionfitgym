@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { AlertTriangle, Link2, Loader2, MessageSquare, Send, X } from 'lucide-react';
 import { Invoice } from '@/types';
 import {
@@ -14,7 +14,6 @@ interface InvoiceSmsModalProps {
   invoice: Invoice;
   invoiceLink: string;
   gymName?: string;
-  isOpen: boolean;
   /** True when opened automatically right after editing an invoice */
   afterEdit: boolean;
   /** Default value for including the "old SMS had a mistake" note */
@@ -28,11 +27,37 @@ interface InvoiceSmsModalProps {
   }) => Promise<void>;
 }
 
+function buildSmsPreview(params: {
+  withNote: boolean;
+  noteText: string;
+  memberName: string;
+  gymName: string;
+  invoice: Invoice;
+  invoiceLink: string;
+}) {
+  if (params.withNote) {
+    return buildCorrectedInvoiceSmsMessage({
+      memberName: params.memberName,
+      gymName: params.gymName,
+      invoiceNumber: params.invoice.invoice_number,
+      amount: Number(params.invoice.amount),
+      dueDate: formatDate(params.invoice.due_date),
+      invoiceLink: params.invoiceLink,
+      correctionNote: params.noteText,
+    });
+  }
+  return buildInvoiceSmsMessage({
+    memberName: params.memberName,
+    invoiceNumber: params.invoice.invoice_number,
+    amount: Number(params.invoice.amount),
+    invoiceLink: params.invoiceLink,
+  });
+}
+
 export function InvoiceSmsModal({
   invoice,
   invoiceLink,
   gymName = 'FusionFit Gym',
-  isOpen,
   afterEdit,
   defaultIncludeCorrectionNote,
   sending,
@@ -44,46 +69,44 @@ export function InvoiceSmsModal({
 
   const [includeCorrectionNote, setIncludeCorrectionNote] = useState(defaultIncludeCorrectionNote);
   const [correctionNote, setCorrectionNote] = useState(DEFAULT_CORRECTION_NOTE);
-  const [message, setMessage] = useState('');
-
-  const buildPreview = (withNote: boolean, noteText: string) => {
-    if (withNote) {
-      return buildCorrectedInvoiceSmsMessage({
-        memberName,
-        gymName,
-        invoiceNumber: invoice.invoice_number,
-        amount: Number(invoice.amount),
-        dueDate: formatDate(invoice.due_date),
-        invoiceLink,
-        correctionNote: noteText,
-      });
-    }
-    return buildInvoiceSmsMessage({
+  const [message, setMessage] = useState(() =>
+    buildSmsPreview({
+      withNote: defaultIncludeCorrectionNote,
+      noteText: DEFAULT_CORRECTION_NOTE,
       memberName,
-      invoiceNumber: invoice.invoice_number,
-      amount: Number(invoice.amount),
+      gymName,
+      invoice,
       invoiceLink,
-    });
-  };
-
-  useEffect(() => {
-    if (!isOpen) return;
-    setIncludeCorrectionNote(defaultIncludeCorrectionNote);
-    setCorrectionNote(DEFAULT_CORRECTION_NOTE);
-    setMessage(buildPreview(defaultIncludeCorrectionNote, DEFAULT_CORRECTION_NOTE));
-  }, [isOpen, defaultIncludeCorrectionNote, invoice, invoiceLink, gymName]);
-
-  if (!isOpen) return null;
+    })
+  );
 
   const handleToggleCorrectionNote = (checked: boolean) => {
     setIncludeCorrectionNote(checked);
-    setMessage(buildPreview(checked, correctionNote));
+    setMessage(
+      buildSmsPreview({
+        withNote: checked,
+        noteText: correctionNote,
+        memberName,
+        gymName,
+        invoice,
+        invoiceLink,
+      })
+    );
   };
 
   const handleCorrectionNoteChange = (nextNote: string) => {
     setCorrectionNote(nextNote);
     if (includeCorrectionNote) {
-      setMessage(buildPreview(true, nextNote));
+      setMessage(
+        buildSmsPreview({
+          withNote: true,
+          noteText: nextNote,
+          memberName,
+          gymName,
+          invoice,
+          invoiceLink,
+        })
+      );
     }
   };
 

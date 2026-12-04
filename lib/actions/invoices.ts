@@ -386,9 +386,9 @@ export async function updateInvoice(
     }
 
     return { data: data as Invoice, invoiceLink: newLink };
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('Unexpected error updating invoice:', err);
-    return { error: err?.message || 'An unexpected error occurred.' };
+    return { error: err instanceof Error ? err.message : 'An unexpected error occurred.' };
   }
 }
 
@@ -576,7 +576,7 @@ export async function sendManualInvoiceSMS(
       return { success: false, error: 'Invoice not found.' };
     }
 
-    const member = invoice.member as any;
+    const member = invoice.member as { full_name?: string; phone?: string; package_name?: string } | null;
     if (!member?.phone) {
       return { success: false, error: 'Member phone number is missing.' };
     }
@@ -643,8 +643,8 @@ export async function sendManualInvoiceSMS(
       revalidatePath('/sms');
     }
     return res;
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('Failed to send manual invoice SMS:', err);
-    return { success: false, error: err.message || 'An unexpected error occurred.' };
+    return { success: false, error: err instanceof Error ? err.message : 'An unexpected error occurred.' };
   }
 }

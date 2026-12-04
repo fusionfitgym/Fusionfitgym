@@ -1049,26 +1049,30 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
         </SectionCard>
       </div>
 
-      <EditInvoiceModal
-        invoice={invoice}
-        isOpen={editModalOpen}
-        saving={savingEdit}
-        currencySymbol={settings?.invoice_currency || '₹'}
-        onClose={() => setEditModalOpen(false)}
-        onSave={handleSaveEdit}
-      />
+      {editModalOpen && (
+        <EditInvoiceModal
+          key={`${invoice.id}-${invoice.invoice_token || ''}`}
+          invoice={invoice}
+          saving={savingEdit}
+          currencySymbol={settings?.invoice_currency || '₹'}
+          onClose={() => setEditModalOpen(false)}
+          onSave={handleSaveEdit}
+        />
+      )}
 
-      <InvoiceSmsModal
-        invoice={invoice}
-        invoiceLink={invoiceLink}
-        gymName={settings?.gym_name || 'FusionFit Gym'}
-        isOpen={smsModalOpen}
-        afterEdit={smsAfterEdit}
-        defaultIncludeCorrectionNote={smsAfterEdit || hasEditedInvoice}
-        sending={sendingSMS}
-        onClose={() => setSmsModalOpen(false)}
-        onConfirmSend={handleConfirmSendSMS}
-      />
+      {smsModalOpen && (
+        <InvoiceSmsModal
+          key={`${invoice.id}-${invoiceLink}-${smsAfterEdit}-${hasEditedInvoice}`}
+          invoice={invoice}
+          invoiceLink={invoiceLink}
+          gymName={settings?.gym_name || 'FusionFit Gym'}
+          afterEdit={smsAfterEdit}
+          defaultIncludeCorrectionNote={smsAfterEdit || hasEditedInvoice}
+          sending={sendingSMS}
+          onClose={() => setSmsModalOpen(false)}
+          onConfirmSend={handleConfirmSendSMS}
+        />
+      )}
     </div>
   );
 }

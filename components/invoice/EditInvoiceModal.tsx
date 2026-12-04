@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Calendar, DollarSign, FileText, Loader2, Pencil, RefreshCw, X } from 'lucide-react';
 import { INVOICE_STATUSES, Invoice } from '@/types';
 import type { UpdateInvoiceValues } from '@/lib/actions/invoices';
@@ -8,7 +8,6 @@ import { toLocalDateString } from '@/lib/utils';
 
 interface EditInvoiceModalProps {
   invoice: Invoice;
-  isOpen: boolean;
   saving: boolean;
   currencySymbol?: string;
   onClose: () => void;
@@ -19,64 +18,38 @@ const PAYMENT_METHODS = ['', 'Cash', 'UPI', 'Card', 'Bank Transfer', 'Online Pay
 
 export function EditInvoiceModal({
   invoice,
-  isOpen,
   saving,
   currencySymbol = '₹',
   onClose,
   onSave,
 }: EditInvoiceModalProps) {
-  const [dueDate, setDueDate] = useState('');
-  const [membershipStartDate, setMembershipStartDate] = useState('');
-  const [membershipExpiryDate, setMembershipExpiryDate] = useState('');
-  const [status, setStatus] = useState<Invoice['status']>('Pending');
-  const [paymentDate, setPaymentDate] = useState('');
-  const [paymentMethod, setPaymentMethod] = useState('');
-  const [transactionId, setTransactionId] = useState('');
+  const [dueDate, setDueDate] = useState(() => toLocalDateString(invoice.due_date));
+  const [membershipStartDate, setMembershipStartDate] = useState(() =>
+    toLocalDateString(invoice.membership_start_date || invoice.member?.package_start_date || '')
+  );
+  const [membershipExpiryDate, setMembershipExpiryDate] = useState(() =>
+    toLocalDateString(invoice.membership_expiry_date || invoice.member?.package_end_date || '')
+  );
+  const [status, setStatus] = useState<Invoice['status']>(invoice.status);
+  const [paymentDate, setPaymentDate] = useState(() =>
+    invoice.payment_date ? toLocalDateString(invoice.payment_date) : ''
+  );
+  const [paymentMethod, setPaymentMethod] = useState(() => invoice.payment_method || '');
+  const [transactionId, setTransactionId] = useState(() => invoice.transaction_id || '');
 
-  const [membershipFee, setMembershipFee] = useState(0);
-  const [trainerFee, setTrainerFee] = useState(0);
-  const [parqFee, setParqFee] = useState(0);
-  const [admissionFee, setAdmissionFee] = useState(0);
-  const [lockerFee, setLockerFee] = useState(0);
-  const [dietPlanFee, setDietPlanFee] = useState(0);
+  const [membershipFee, setMembershipFee] = useState(() => Number(invoice.membership_fee || 0));
+  const [trainerFee, setTrainerFee] = useState(() => Number(invoice.trainer_fee || 0));
+  const [parqFee, setParqFee] = useState(() => Number(invoice.parq_fee || 0));
+  const [admissionFee, setAdmissionFee] = useState(() => Number(invoice.admission_fee || 0));
+  const [lockerFee, setLockerFee] = useState(() => Number(invoice.locker_fee || 0));
+  const [dietPlanFee, setDietPlanFee] = useState(() => Number(invoice.diet_plan_fee || 0));
 
-  const [discount, setDiscount] = useState(0);
-  const [tax, setTax] = useState(0);
-  const [manualAmount, setManualAmount] = useState(0);
-  const [paidAmount, setPaidAmount] = useState(0);
-  const [notes, setNotes] = useState('');
+  const [discount, setDiscount] = useState(() => Number(invoice.discount || 0));
+  const [tax, setTax] = useState(() => Number(invoice.tax || 0));
+  const [manualAmount, setManualAmount] = useState(() => Number(invoice.amount || 0));
+  const [paidAmount, setPaidAmount] = useState(() => Number(invoice.paid_amount || 0));
+  const [notes, setNotes] = useState(() => invoice.notes || '');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    setDueDate(toLocalDateString(invoice.due_date));
-    setMembershipStartDate(
-      toLocalDateString(invoice.membership_start_date || invoice.member?.package_start_date || '')
-    );
-    setMembershipExpiryDate(
-      toLocalDateString(invoice.membership_expiry_date || invoice.member?.package_end_date || '')
-    );
-    setStatus(invoice.status);
-    setPaymentDate(invoice.payment_date ? toLocalDateString(invoice.payment_date) : '');
-    setPaymentMethod(invoice.payment_method || '');
-    setTransactionId(invoice.transaction_id || '');
-
-    setMembershipFee(Number(invoice.membership_fee || 0));
-    setTrainerFee(Number(invoice.trainer_fee || 0));
-    setParqFee(Number(invoice.parq_fee || 0));
-    setAdmissionFee(Number(invoice.admission_fee || 0));
-    setLockerFee(Number(invoice.locker_fee || 0));
-    setDietPlanFee(Number(invoice.diet_plan_fee || 0));
-
-    setDiscount(Number(invoice.discount || 0));
-    setTax(Number(invoice.tax || 0));
-    setManualAmount(Number(invoice.amount || 0));
-    setPaidAmount(Number(invoice.paid_amount || 0));
-    setNotes(invoice.notes || '');
-    setErrorMsg(null);
-  }, [isOpen, invoice]);
-
-  if (!isOpen) return null;
 
   const itemizedSubtotal =
     membershipFee + trainerFee + parqFee + admissionFee + lockerFee + dietPlanFee;
