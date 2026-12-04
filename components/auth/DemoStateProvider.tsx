@@ -70,6 +70,7 @@ interface DemoStateContextType {
   getInvoicesByMember: (memberId: string) => Invoice[];
   getInvoiceById: (id: string) => Invoice | null;
   createInvoice: (values: any) => Invoice;
+  editInvoice: (id: string, values: Partial<Invoice>) => { data?: Invoice; invoiceToken?: string; error?: string };
   updateInvoiceStatus: (id: string, status: Invoice['status']) => Invoice | null;
   duplicateInvoice: (id: string) => { data?: Invoice; error?: string };
   cancelInvoice: (id: string) => { success: boolean; error?: string };
@@ -1160,6 +1161,21 @@ export function DemoStateProvider({ children }: { children: React.ReactNode }) {
     return newInvoice;
   };
 
+  const editInvoice = (id: string, values: Partial<Invoice>) => {
+    const existing = invoices.find(i => i.id === id);
+    if (!existing) return { error: 'Invoice not found' };
+
+    const newToken = 'demo_' + Math.random().toString(36).substring(2, 14);
+    const updatedInvoice: Invoice = {
+      ...existing,
+      ...values,
+      invoice_token: newToken,
+    };
+
+    setInvoices(prev => prev.map(i => (i.id === id ? updatedInvoice : i)));
+    return { data: updatedInvoice, invoiceToken: newToken };
+  };
+
   const updateInvoiceStatus = (id: string, status: Invoice['status']) => {
     let updated: Invoice | null = null;
     setInvoices(prev => prev.map(i => {
@@ -1949,6 +1965,7 @@ export function DemoStateProvider({ children }: { children: React.ReactNode }) {
         getInvoicesByMember,
         getInvoiceById,
         createInvoice,
+        editInvoice,
         updateInvoiceStatus,
         duplicateInvoice,
         cancelInvoice,

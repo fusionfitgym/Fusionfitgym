@@ -20,7 +20,8 @@ import {
   Plus,
   MessageSquare,
   QrCode,
-  RefreshCw
+  RefreshCw,
+  Pencil
 } from 'lucide-react';
 import {
   Breadcrumb,
@@ -33,13 +34,15 @@ import { StatusBadge } from '@/components/ui/StatusBadge';
 import { SmsSendButton } from '@/components/ui/SmsSendButton';
 import { 
   getInvoiceById, 
+  updateInvoice,
   updateInvoiceStatus, 
   ensureInvoiceToken,
   regenerateInvoiceToken,
   duplicateInvoice,
   cancelInvoice,
   recordAdditionalPayment,
-  sendManualInvoiceSMS
+  sendManualInvoiceSMS,
+  type UpdateInvoiceValues
 } from '@/lib/actions/invoices';
 import { getSettings } from '@/lib/actions/settings';
 import { GymSettings, Invoice, INVOICE_STATUSES } from '@/types';
@@ -50,6 +53,8 @@ import { buildInvoicePublicUrl } from '@/lib/invoice-links';
 import { generateQRCodeDataUrl } from '@/lib/qr';
 import { useAuth } from '@/components/auth/AuthProvider';
 import { useDemoState } from '@/components/auth/DemoStateProvider';
+import { EditInvoiceModal } from '@/components/invoice/EditInvoiceModal';
+import { InvoiceSmsModal } from '@/components/invoice/InvoiceSmsModal';
 import { toast } from 'sonner';
 
 export default function InvoiceDetailPage({ params }: { params: Promise<{ id: string }> }) {
@@ -75,6 +80,11 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
   const [duplicating, setDuplicating] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [sendingSMS, setSendingSMS] = useState(false);
+  const [editModalOpen, setEditModalOpen] = useState(false);
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [smsModalOpen, setSmsModalOpen] = useState(false);
+  const [smsAfterEdit, setSmsAfterEdit] = useState(false);
+  const [hasEditedInvoice, setHasEditedInvoice] = useState(false);
 
   useEffect(() => {
     if (isDemo) {
@@ -184,7 +194,21 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
     window.open(url, '_blank');
   };
 
-  const handleSendSMS = async () => {
+  const openSmsPrompt = () => {
+    if (!invoice || !member) return;
+    if (!member.phone) {
+      toast.error('Member phone number is missing');
+      return;
+    }
+    setSmsAfterEdit(false);
+    setSmsModalOpen(true);
+  };
+
+  const handleConfirmSendSMS = async (params: {
+    includeCorrectionNote: boolean;
+    correctionNote: string;
+    message: string;
+  }) => {
     if (!invoice || !member) return;
     if (!member.phone) {
       toast.error('Member phone number is missing');
@@ -193,12 +217,26 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
     setSendingSMS(true);
     try {
       if (isDemo) {
-        await new Promise((resolve) => setTimeout(resolve, 800));
-        toast.success('Invoice SMS sent successfully (Demo Mode)');
+        await demo.sendSMSAction(invoice.member_id, params.message, 'Invoice');
+        toast.success(
+          params.includeCorrectionNote
+            ? 'Corrected invoice SMS sent successfully (Demo Mode)'
+            : 'Invoice SMS sent successfully (Demo Mode)'
+        );
+        setSmsModalOpen(false);
       } else {
-        const res = await sendManualInvoiceSMS(invoice.id);
+        const res = await sendManualInvoiceSMS(invoice.id, {
+          customMessage: params.message,
+          isCorrection: params.includeCorrectionNote,
+          correctionNote: params.correctionNote,
+        });
         if (res.success) {
-          toast.success('Invoice SMS sent successfully');
+          toast.success(
+            params.includeCorrectionNote
+              ? 'Corrected invoice SMS sent successfully'
+              : 'Invoice SMS sent successfully'
+          );
+          setSmsModalOpen(false);
         } else {
           toast.error(res.error || 'Failed to send SMS');
         }
@@ -208,6 +246,58 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
       toast.error(err?.message || 'Failed to send SMS');
     } finally {
       setSendingSMS(false);
+    }
+  };
+
+  const handleSaveEdit = async (values: UpdateInvoiceValues) => {
+    if (!invoice) return;
+    setSavingEdit(true);
+    try {
+      if (isDemo) {
+        const res = demo.editInvoice(id, values);
+        if (res.error || !res.data) {
+          toast.error(res.error || 'Failed to update invoice');
+          return;
+        }
+        const newUrl = buildInvoicePublicUrl(res.invoiceToken || res.data.invoice_token || '');
+        setInvoice(res.data);
+        setInvoiceLink(newUrl);
+        setPaymentAmount(
+          res.data.balance_due !== undefined
+            ? res.data.balance_due
+            : Math.max(0, res.data.amount - (res.data.paid_amount || 0))
+        );
+        setHasEditedInvoice(true);
+        setEditModalOpen(false);
+        toast.success('Invoice updated & online bill link changed automatically (Demo Mode)');
+        setSmsAfterEdit(true);
+        setSmsModalOpen(true);
+        return;
+      }
+
+      const res = await updateInvoice(id, values);
+      if (res.error || !res.data) {
+        toast.error(res.error || 'Failed to update invoice');
+        return;
+      }
+
+      const newUrl = res.invoiceLink || buildInvoicePublicUrl(res.data.invoice_token || '');
+      setInvoice(res.data);
+      setInvoiceLink(newUrl);
+      setPaymentAmount(
+        res.data.balance_due !== undefined
+          ? res.data.balance_due
+          : Math.max(0, res.data.amount - (res.data.paid_amount || 0))
+      );
+      setHasEditedInvoice(true);
+      setEditModalOpen(false);
+      toast.success('Invoice updated & online bill link changed automatically!');
+      setSmsAfterEdit(true);
+      setSmsModalOpen(true);
+    } catch (err: any) {
+      toast.error(err?.message || 'Failed to update invoice');
+    } finally {
+      setSavingEdit(false);
     }
   };
 
@@ -461,7 +551,7 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
 
             <button
               type="button"
-              onClick={handleSendSMS}
+              onClick={openSmsPrompt}
               disabled={sendingSMS}
               className="btn btn-secondary text-amber-700 hover:text-amber-800"
             >
@@ -470,8 +560,19 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
               ) : (
                 <MessageSquare className="mr-2 h-4 w-4" />
               )}
-              SMS
+              {hasEditedInvoice ? 'Send Corrected SMS' : 'SMS'}
             </button>
+
+            {invoice.status !== 'Cancelled' && (
+              <button
+                type="button"
+                onClick={() => setEditModalOpen(true)}
+                className="btn btn-secondary text-amber-700 hover:text-amber-800"
+              >
+                <Pencil className="mr-2 h-4 w-4" />
+                Edit
+              </button>
+            )}
 
             {invoice.status !== 'Cancelled' && (
               <button
@@ -849,11 +950,11 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
                 </button>
                 <button
                   type="button"
-                  onClick={handleSendSMS}
+                  onClick={openSmsPrompt}
                   disabled={sendingSMS}
                   className="btn btn-secondary text-xs text-amber-800 hover:bg-amber-100"
                 >
-                  <MessageSquare className="mr-1.5 h-3.5 w-3.5" /> SMS
+                  <MessageSquare className="mr-1.5 h-3.5 w-3.5" /> {hasEditedInvoice ? 'Send Corrected SMS' : 'SMS'}
                 </button>
               </div>
             </div>
@@ -947,6 +1048,27 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
           </div>
         </SectionCard>
       </div>
+
+      <EditInvoiceModal
+        invoice={invoice}
+        isOpen={editModalOpen}
+        saving={savingEdit}
+        currencySymbol={settings?.invoice_currency || '₹'}
+        onClose={() => setEditModalOpen(false)}
+        onSave={handleSaveEdit}
+      />
+
+      <InvoiceSmsModal
+        invoice={invoice}
+        invoiceLink={invoiceLink}
+        gymName={settings?.gym_name || 'FusionFit Gym'}
+        isOpen={smsModalOpen}
+        afterEdit={smsAfterEdit}
+        defaultIncludeCorrectionNote={smsAfterEdit || hasEditedInvoice}
+        sending={sendingSMS}
+        onClose={() => setSmsModalOpen(false)}
+        onConfirmSend={handleConfirmSendSMS}
+      />
     </div>
   );
 }

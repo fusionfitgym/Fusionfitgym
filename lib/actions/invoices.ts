@@ -2,11 +2,15 @@
 
 import { revalidatePath } from 'next/cache';
 import { createClient } from '@/lib/supabase/server';
-import { Invoice, InvoiceFormValues } from '@/types';
-import { sendInvoiceSMS } from '@/lib/sms';
+import { Invoice, InvoiceFormValues, INVOICE_STATUSES } from '@/types';
+import { sendInvoiceSMS, sendSMS } from '@/lib/sms';
 import { validateRole } from './auth';
 import { logAudit } from './audit';
-import { buildInvoicePublicUrl, generateInvoiceToken } from '@/lib/invoice-links';
+import {
+  buildCorrectedInvoiceSmsMessage,
+  buildInvoicePublicUrl,
+  generateInvoiceToken,
+} from '@/lib/invoice-links';
 import { formatDate } from '@/lib/utils';
 
 export async function getInvoices(): Promise<Invoice[]> {
@@ -252,6 +256,142 @@ export async function createInvoice(
   }
 }
 
+export interface UpdateInvoiceValues {
+  amount: number;
+  due_date: string;
+  status: Invoice['status'];
+  notes?: string | null;
+  membership_fee?: number;
+  parq_fee?: number;
+  admission_fee?: number;
+  trainer_fee?: number;
+  locker_fee?: number;
+  diet_plan_fee?: number;
+  subtotal?: number;
+  discount?: number;
+  tax?: number;
+  paid_amount?: number;
+  balance_due?: number;
+  payment_method?: string | null;
+  transaction_id?: string | null;
+  payment_date?: string | null;
+  membership_start_date?: string | null;
+  membership_expiry_date?: string | null;
+}
+
+export async function updateInvoice(
+  id: string,
+  values: UpdateInvoiceValues
+): Promise<{ data?: Invoice; invoiceLink?: string; error?: string }> {
+  try {
+    const { user } = await validateRole(['Super Admin', 'Admin', 'Receptionist']);
+
+    if (!values.due_date || isNaN(new Date(values.due_date).getTime())) {
+      return { error: 'Please provide a valid due date.' };
+    }
+    if (!values.status || !INVOICE_STATUSES.includes(values.status)) {
+      return { error: 'Invalid invoice status.' };
+    }
+    if (values.amount === undefined || values.amount === null || isNaN(Number(values.amount)) || Number(values.amount) < 0) {
+      return { error: 'Amount must be 0 or greater.' };
+    }
+
+    const supabase = await createClient();
+
+    const { data: existing, error: fetchError } = await supabase
+      .from('invoices')
+      .select('id, invoice_number, invoice_token')
+      .eq('id', id)
+      .single();
+
+    if (fetchError || !existing) {
+      return { error: 'Invoice not found.' };
+    }
+
+    const membershipFee = Math.max(0, Number(values.membership_fee || 0));
+    const parqFee = Math.max(0, Number(values.parq_fee || 0));
+    const admissionFee = Math.max(0, Number(values.admission_fee || 0));
+    const trainerFee = Math.max(0, Number(values.trainer_fee || 0));
+    const lockerFee = Math.max(0, Number(values.locker_fee || 0));
+    const dietPlanFee = Math.max(0, Number(values.diet_plan_fee || 0));
+    const itemizedSum = membershipFee + parqFee + admissionFee + trainerFee + lockerFee + dietPlanFee;
+
+    const discount = Math.max(0, Number(values.discount || 0));
+    const tax = Math.max(0, Number(values.tax || 0));
+    const subtotal = values.subtotal !== undefined ? Math.max(0, Number(values.subtotal)) : (itemizedSum > 0 ? itemizedSum : Number(values.amount));
+    const totalAmount = Math.max(0, Number(values.amount));
+    const paidAmount = Math.max(0, Number(values.paid_amount || 0));
+    const balanceDue =
+      values.status === 'Cancelled'
+        ? 0
+        : values.balance_due !== undefined
+          ? Math.max(0, Number(values.balance_due))
+          : Math.max(0, totalAmount - paidAmount);
+
+    // Rotate the public invoice token so the online bill link changes automatically after edits
+    const newToken = generateInvoiceToken();
+    const newLink = buildInvoicePublicUrl(newToken);
+
+    const updatePayload = {
+      amount: totalAmount,
+      due_date: values.due_date,
+      status: values.status,
+      notes: values.notes?.trim() ? values.notes.trim() : null,
+      membership_fee: membershipFee,
+      parq_fee: parqFee,
+      admission_fee: admissionFee,
+      trainer_fee: trainerFee,
+      locker_fee: lockerFee,
+      diet_plan_fee: dietPlanFee,
+      subtotal,
+      discount,
+      tax,
+      paid_amount: paidAmount,
+      balance_due: balanceDue,
+      payment_method: values.payment_method?.trim() ? values.payment_method.trim() : null,
+      transaction_id: values.transaction_id?.trim() ? values.transaction_id.trim() : null,
+      payment_date: values.payment_date || null,
+      membership_start_date: values.membership_start_date || null,
+      membership_expiry_date: values.membership_expiry_date || null,
+      invoice_token: newToken,
+    };
+
+    const { data, error: updateError } = await supabase
+      .from('invoices')
+      .update(updatePayload)
+      .eq('id', id)
+      .select('*, member:members(full_name, phone, email, address, package_name, package_duration, package_price, package_start_date, package_end_date)')
+      .single();
+
+    if (updateError || !data) {
+      console.error('Failed to update invoice:', updateError);
+      return { error: updateError?.message || 'Failed to update invoice.' };
+    }
+
+    await logAudit(
+      `Edited invoice ${data.invoice_number} (Amount: ₹${data.amount}, Due: ${data.due_date}; regenerated online link)`,
+      'Invoices',
+      user.id
+    );
+
+    revalidatePath('/');
+    revalidatePath('/invoices');
+    revalidatePath(`/invoices/${id}`);
+    revalidatePath('/sms');
+    revalidatePath(`/invoice/${newToken}`);
+    revalidatePath(`/i/${newToken}`);
+    if (existing.invoice_token) {
+      revalidatePath(`/invoice/${existing.invoice_token}`);
+      revalidatePath(`/i/${existing.invoice_token}`);
+    }
+
+    return { data: data as Invoice, invoiceLink: newLink };
+  } catch (err: any) {
+    console.error('Unexpected error updating invoice:', err);
+    return { error: err?.message || 'An unexpected error occurred.' };
+  }
+}
+
 export async function updateInvoiceStatus(id: string, status: Invoice['status']): Promise<void> {
   const supabase = await createClient();
   const { error } = await supabase.from('invoices').update({ status }).eq('id', id);
@@ -419,8 +559,12 @@ export async function recordAdditionalPayment(
   }
 }
 
-export async function sendManualInvoiceSMS(invoiceId: string): Promise<{ success: boolean; error?: string }> {
+export async function sendManualInvoiceSMS(
+  invoiceId: string,
+  options?: { customMessage?: string; isCorrection?: boolean; correctionNote?: string }
+): Promise<{ success: boolean; error?: string }> {
   try {
+    const { user } = await validateRole(['Super Admin', 'Admin', 'Receptionist']);
     const supabase = await createClient();
     const { data: invoice, error } = await supabase
       .from('invoices')
@@ -440,7 +584,48 @@ export async function sendManualInvoiceSMS(invoiceId: string): Promise<{ success
     const token = invoice.invoice_token || (await ensureInvoiceToken(invoice.id));
     const invoiceLink = buildInvoicePublicUrl(token);
 
-    await sendInvoiceSMS(
+    if (options?.customMessage?.trim() || options?.isCorrection) {
+      const { getSettings } = await import('./settings');
+      let gymName = 'FusionFit Gym';
+      try {
+        const settings = await getSettings();
+        if (settings?.gym_name) gymName = settings.gym_name;
+      } catch {}
+
+      const message =
+        options?.customMessage?.trim() ||
+        buildCorrectedInvoiceSmsMessage({
+          memberName: member.full_name || 'Member',
+          gymName,
+          invoiceNumber: invoice.invoice_number,
+          amount: Number(invoice.amount),
+          dueDate: formatDate(invoice.due_date),
+          invoiceLink,
+          correctionNote: options?.correctionNote,
+        });
+
+      const res = await sendSMS(
+        invoice.member_id,
+        member.phone,
+        message,
+        'Invoice',
+        true,
+        member.full_name || 'Member',
+        invoice.id
+      );
+
+      if (res.success) {
+        await logAudit(
+          `Sent ${options?.isCorrection ? 'corrected ' : ''}invoice SMS for ${invoice.invoice_number}`,
+          'SMS',
+          user.id
+        );
+        revalidatePath('/sms');
+      }
+      return res;
+    }
+
+    const res = await sendInvoiceSMS(
       invoice.member_id,
       invoice.invoice_number,
       formatDate(invoice.created_at),
@@ -450,10 +635,14 @@ export async function sendManualInvoiceSMS(invoiceId: string): Promise<{ success
       formatDate(invoice.membership_expiry_date || invoice.due_date),
       member.phone,
       member.full_name || 'Member',
-      invoiceLink
+      invoiceLink,
+      invoice.id
     );
 
-    return { success: true };
+    if (res.success) {
+      revalidatePath('/sms');
+    }
+    return res;
   } catch (err: any) {
     console.error('Failed to send manual invoice SMS:', err);
     return { success: false, error: err.message || 'An unexpected error occurred.' };

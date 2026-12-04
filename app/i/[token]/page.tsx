@@ -2,6 +2,8 @@ import { notFound } from 'next/navigation';
 import PublicInvoiceView from '@/components/invoice/PublicInvoiceView';
 import { getPublicInvoiceByToken } from '@/lib/actions/public-invoice';
 
+export const dynamic = 'force-dynamic';
+
 export const metadata = {
   title: 'Invoice | FusionFit Gym',
   description: 'View your FusionFit Gym membership invoice',

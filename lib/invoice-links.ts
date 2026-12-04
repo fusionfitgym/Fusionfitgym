@@ -60,3 +60,37 @@ export function buildInvoiceSmsMessage(params: {
     .replace(/{{\s*amount\s*}}/g, amount)
     .replace(/{{\s*invoice_link\s*}}/g, params.invoiceLink);
 }
+
+export const DEFAULT_CORRECTION_NOTE =
+  'Our previous invoice SMS had a mistake. Please ignore the old bill link and use the updated invoice link below.';
+
+/** Corrected invoice SMS body including mistake notice and updated online bill link */
+export function buildCorrectedInvoiceSmsMessage(params: {
+  memberName: string;
+  gymName?: string;
+  invoiceNumber: string;
+  amount: number | string;
+  dueDate?: string;
+  invoiceLink: string;
+  correctionNote?: string;
+}): string {
+  const gymName = params.gymName || 'FusionFit Gym';
+  const amount =
+    typeof params.amount === 'number'
+      ? params.amount.toLocaleString('en-IN')
+      : params.amount.replace(/^₹\s*/, '');
+  const note = params.correctionNote?.trim() || DEFAULT_CORRECTION_NOTE;
+  const dueLine = params.dueDate ? `\nNext Due Date: ${params.dueDate}` : '';
+
+  return `Hi ${params.memberName},
+Note: ${note}
+
+Updated Invoice No: ${params.invoiceNumber}
+Updated Amount: ₹${amount}${dueLine}
+
+View Updated Bill Online:
+${params.invoiceLink}
+
+Thank you.
+- ${gymName}`;
+}
