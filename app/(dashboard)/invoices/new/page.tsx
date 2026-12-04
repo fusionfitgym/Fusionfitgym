@@ -35,14 +35,13 @@ import {
   invoiceSchema,
   Member,
 } from '@/types';
-import { formatCurrency, cn } from '@/lib/utils';
+import { formatCurrency, cn, toLocalDateString } from '@/lib/utils';
 import { useAuth } from '@/components/auth/AuthProvider';
 import { useDemoState } from '@/components/auth/DemoStateProvider';
 import { toast } from 'sonner';
 
-const defaultDueDate = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
-  .toISOString()
-  .split('T')[0];
+const getDefaultDueDate = () =>
+  toLocalDateString(new Date(Date.now() + 7 * 24 * 60 * 60 * 1000));
 
 function NewInvoiceForm() {
   const router = useRouter();
@@ -73,7 +72,7 @@ function NewInvoiceForm() {
       guest_name: '',
       guest_phone: '',
       status: 'Paid',
-      due_date: new Date().toISOString().split('T')[0],
+      due_date: toLocalDateString(),
       amount: 50,
       notes: 'Daily Client Pass (₹50.00)',
     },
@@ -99,7 +98,7 @@ function NewInvoiceForm() {
       setInvoiceMode('member');
       setValue('member_id', preselectedMember);
       setValue('status', 'Pending');
-      setValue('due_date', defaultDueDate);
+      setValue('due_date', getDefaultDueDate());
     }
   }, [preselectedMember, setValue]);
 
@@ -124,7 +123,7 @@ function NewInvoiceForm() {
   // Switch modes dynamically
   function switchMode(mode: 'daily' | 'member') {
     setInvoiceMode(mode);
-    const todayStr = new Date().toISOString().split('T')[0];
+    const todayStr = toLocalDateString();
     
     if (mode === 'daily') {
       setValue('member_id', '', { shouldValidate: true });
@@ -133,13 +132,13 @@ function NewInvoiceForm() {
       setValue('status', 'Paid', { shouldDirty: true, shouldValidate: true });
       setValue('notes', `Daily Client Pass (${formatCurrency(dailyRate)})`, { shouldDirty: true, shouldValidate: true });
     } else {
-      setValue('due_date', defaultDueDate, { shouldDirty: true, shouldValidate: true });
+      setValue('due_date', getDefaultDueDate(), { shouldDirty: true, shouldValidate: true });
       setValue('status', 'Pending', { shouldDirty: true, shouldValidate: true });
     }
   }
 
   function applyDailyClientRate() {
-    const todayStr = new Date().toISOString().split('T')[0];
+    const todayStr = toLocalDateString();
     setValue('amount', dailyRate, { shouldDirty: true, shouldValidate: true });
     setValue('due_date', todayStr, { shouldDirty: true, shouldValidate: true });
     setValue('notes', `Daily Client Pass (${formatCurrency(dailyRate)})`, { shouldDirty: true, shouldValidate: true });

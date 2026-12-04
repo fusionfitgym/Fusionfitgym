@@ -185,7 +185,7 @@ export async function createInvoice(
     const insertPayload = {
       member_id: targetMemberId,
       amount: Number(values.amount),
-      due_date: memberData?.package_end_date || values.due_date, // Next Due Date = Membership Expiry Date
+      due_date: values.due_date || memberData?.package_end_date,
       status: values.status,
       notes: values.notes || null,
       membership_fee,
