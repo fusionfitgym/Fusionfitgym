@@ -16,6 +16,39 @@ interface EditInvoiceModalProps {
 
 const PAYMENT_METHODS = ['', 'Cash', 'UPI', 'Card', 'Bank Transfer', 'Online Payment'];
 
+type FeeKey =
+  | 'membership_fee'
+  | 'trainer_fee'
+  | 'parq_fee'
+  | 'admission_fee'
+  | 'locker_fee'
+  | 'diet_plan_fee';
+
+const FEE_FIELDS: Array<{ key: FeeKey; id: string; label: string }> = [
+  { key: 'membership_fee', id: 'edit_membership_fee', label: 'Membership Fee' },
+  { key: 'trainer_fee', id: 'edit_trainer_fee', label: 'PT / Trainer Fee' },
+  { key: 'parq_fee', id: 'edit_parq_fee', label: 'PAR-Q Fee' },
+  { key: 'admission_fee', id: 'edit_admission_fee', label: 'Admission Fee' },
+  { key: 'locker_fee', id: 'edit_locker_fee', label: 'Locker Fee' },
+  { key: 'diet_plan_fee', id: 'edit_diet_fee', label: 'Diet Plan Fee' },
+];
+
+function toEditableAmount(value: number | null | undefined): string {
+  const num = Number(value || 0);
+  return num > 0 ? String(num) : '';
+}
+
+function normalizeAmountInput(raw: string): string {
+  if (raw === '') return '';
+  if (raw.startsWith('-')) return '';
+  return raw.replace(/^0+(?=\d)/, '');
+}
+
+function parseAmount(raw: string): number {
+  const num = Number(raw);
+  return Number.isFinite(num) && num > 0 ? num : 0;
+}
+
 export function EditInvoiceModal({
   invoice,
   saving,
@@ -37,38 +70,57 @@ export function EditInvoiceModal({
   const [paymentMethod, setPaymentMethod] = useState(() => invoice.payment_method || '');
   const [transactionId, setTransactionId] = useState(() => invoice.transaction_id || '');
 
-  const [membershipFee, setMembershipFee] = useState(() => Number(invoice.membership_fee || 0));
-  const [trainerFee, setTrainerFee] = useState(() => Number(invoice.trainer_fee || 0));
-  const [parqFee, setParqFee] = useState(() => Number(invoice.parq_fee || 0));
-  const [admissionFee, setAdmissionFee] = useState(() => Number(invoice.admission_fee || 0));
-  const [lockerFee, setLockerFee] = useState(() => Number(invoice.locker_fee || 0));
-  const [dietPlanFee, setDietPlanFee] = useState(() => Number(invoice.diet_plan_fee || 0));
+  const [fees, setFees] = useState<Record<FeeKey, string>>(() => ({
+    membership_fee: toEditableAmount(invoice.membership_fee),
+    trainer_fee: toEditableAmount(invoice.trainer_fee),
+    parq_fee: toEditableAmount(invoice.parq_fee),
+    admission_fee: toEditableAmount(invoice.admission_fee),
+    locker_fee: toEditableAmount(invoice.locker_fee),
+    diet_plan_fee: toEditableAmount(invoice.diet_plan_fee),
+  }));
 
-  const [discount, setDiscount] = useState(() => Number(invoice.discount || 0));
-  const [tax, setTax] = useState(() => Number(invoice.tax || 0));
-  const [manualAmount, setManualAmount] = useState(() => Number(invoice.amount || 0));
-  const [paidAmount, setPaidAmount] = useState(() => Number(invoice.paid_amount || 0));
+  const [discount, setDiscount] = useState(() => toEditableAmount(invoice.discount));
+  const [tax, setTax] = useState(() => toEditableAmount(invoice.tax));
+  const [manualAmount, setManualAmount] = useState(() => toEditableAmount(invoice.amount));
+  const [paidAmount, setPaidAmount] = useState(() => toEditableAmount(invoice.paid_amount));
   const [notes, setNotes] = useState(() => invoice.notes || '');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  const membershipFeeNum = parseAmount(fees.membership_fee);
+  const trainerFeeNum = parseAmount(fees.trainer_fee);
+  const parqFeeNum = parseAmount(fees.parq_fee);
+  const admissionFeeNum = parseAmount(fees.admission_fee);
+  const lockerFeeNum = parseAmount(fees.locker_fee);
+  const dietPlanFeeNum = parseAmount(fees.diet_plan_fee);
+
+  const discountNum = parseAmount(discount);
+  const taxNum = parseAmount(tax);
+  const manualAmountNum = parseAmount(manualAmount);
+  const paidAmountNum = parseAmount(paidAmount);
+
   const itemizedSubtotal =
-    membershipFee + trainerFee + parqFee + admissionFee + lockerFee + dietPlanFee;
+    membershipFeeNum +
+    trainerFeeNum +
+    parqFeeNum +
+    admissionFeeNum +
+    lockerFeeNum +
+    dietPlanFeeNum;
   const hasItemizedFees = itemizedSubtotal > 0;
-  const subtotal = hasItemizedFees ? itemizedSubtotal : manualAmount;
+  const subtotal = hasItemizedFees ? itemizedSubtotal : manualAmountNum;
   const grandTotal = hasItemizedFees
-    ? Math.max(0, subtotal + tax - discount)
-    : Math.max(0, manualAmount + tax - discount);
-  const balanceDue = status === 'Cancelled' ? 0 : Math.max(0, grandTotal - paidAmount);
+    ? Math.max(0, subtotal + taxNum - discountNum)
+    : Math.max(0, manualAmountNum + taxNum - discountNum);
+  const balanceDue = status === 'Cancelled' ? 0 : Math.max(0, grandTotal - paidAmountNum);
 
   const handleStatusChange = (nextStatus: Invoice['status']) => {
     setStatus(nextStatus);
     if (nextStatus === 'Paid') {
-      setPaidAmount(grandTotal);
+      setPaidAmount(toEditableAmount(grandTotal));
       if (!paymentDate) {
         setPaymentDate(toLocalDateString());
       }
     } else if (nextStatus === 'Pending' || nextStatus === 'Unpaid') {
-      setPaidAmount(0);
+      setPaidAmount('');
     }
   };
 
@@ -86,16 +138,16 @@ export function EditInvoiceModal({
       due_date: dueDate,
       status,
       notes: notes.trim() || null,
-      membership_fee: membershipFee,
-      trainer_fee: trainerFee,
-      parq_fee: parqFee,
-      admission_fee: admissionFee,
-      locker_fee: lockerFee,
-      diet_plan_fee: dietPlanFee,
+      membership_fee: membershipFeeNum,
+      trainer_fee: trainerFeeNum,
+      parq_fee: parqFeeNum,
+      admission_fee: admissionFeeNum,
+      locker_fee: lockerFeeNum,
+      diet_plan_fee: dietPlanFeeNum,
       subtotal,
-      discount,
-      tax,
-      paid_amount: paidAmount,
+      discount: discountNum,
+      tax: taxNum,
+      paid_amount: paidAmountNum,
       balance_due: balanceDue,
       payment_method: paymentMethod || null,
       transaction_id: transactionId.trim() || null,
@@ -262,78 +314,26 @@ export function EditInvoiceModal({
             </h3>
 
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-              <div>
-                <label htmlFor="edit_membership_fee" className="field-label">Membership Fee</label>
-                <input
-                  id="edit_membership_fee"
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  value={membershipFee}
-                  onChange={(e) => setMembershipFee(Math.max(0, Number(e.target.value) || 0))}
-                  className="input-field"
-                />
-              </div>
-              <div>
-                <label htmlFor="edit_trainer_fee" className="field-label">PT / Trainer Fee</label>
-                <input
-                  id="edit_trainer_fee"
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  value={trainerFee}
-                  onChange={(e) => setTrainerFee(Math.max(0, Number(e.target.value) || 0))}
-                  className="input-field"
-                />
-              </div>
-              <div>
-                <label htmlFor="edit_parq_fee" className="field-label">PAR-Q Fee</label>
-                <input
-                  id="edit_parq_fee"
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  value={parqFee}
-                  onChange={(e) => setParqFee(Math.max(0, Number(e.target.value) || 0))}
-                  className="input-field"
-                />
-              </div>
-              <div>
-                <label htmlFor="edit_admission_fee" className="field-label">Admission Fee</label>
-                <input
-                  id="edit_admission_fee"
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  value={admissionFee}
-                  onChange={(e) => setAdmissionFee(Math.max(0, Number(e.target.value) || 0))}
-                  className="input-field"
-                />
-              </div>
-              <div>
-                <label htmlFor="edit_locker_fee" className="field-label">Locker Fee</label>
-                <input
-                  id="edit_locker_fee"
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  value={lockerFee}
-                  onChange={(e) => setLockerFee(Math.max(0, Number(e.target.value) || 0))}
-                  className="input-field"
-                />
-              </div>
-              <div>
-                <label htmlFor="edit_diet_fee" className="field-label">Diet Plan Fee</label>
-                <input
-                  id="edit_diet_fee"
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  value={dietPlanFee}
-                  onChange={(e) => setDietPlanFee(Math.max(0, Number(e.target.value) || 0))}
-                  className="input-field"
-                />
-              </div>
+              {FEE_FIELDS.map((field) => (
+                <div key={field.key}>
+                  <label htmlFor={field.id} className="field-label">
+                    {field.label}
+                  </label>
+                  <input
+                    id={field.id}
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    placeholder="0"
+                    value={fees[field.key]}
+                    onChange={(e) => {
+                      const next = normalizeAmountInput(e.target.value);
+                      setFees((prev) => ({ ...prev, [field.key]: next }));
+                    }}
+                    className="input-field"
+                  />
+                </div>
+              ))}
             </div>
 
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -345,8 +345,9 @@ export function EditInvoiceModal({
                     type="number"
                     min="0"
                     step="0.01"
+                    placeholder="0"
                     value={manualAmount}
-                    onChange={(e) => setManualAmount(Math.max(0, Number(e.target.value) || 0))}
+                    onChange={(e) => setManualAmount(normalizeAmountInput(e.target.value))}
                     className="input-field"
                   />
                 </div>
@@ -358,8 +359,9 @@ export function EditInvoiceModal({
                   type="number"
                   min="0"
                   step="0.01"
+                  placeholder="0"
                   value={discount}
-                  onChange={(e) => setDiscount(Math.max(0, Number(e.target.value) || 0))}
+                  onChange={(e) => setDiscount(normalizeAmountInput(e.target.value))}
                   className="input-field"
                 />
               </div>
@@ -370,8 +372,9 @@ export function EditInvoiceModal({
                   type="number"
                   min="0"
                   step="0.01"
+                  placeholder="0"
                   value={tax}
-                  onChange={(e) => setTax(Math.max(0, Number(e.target.value) || 0))}
+                  onChange={(e) => setTax(normalizeAmountInput(e.target.value))}
                   className="input-field"
                 />
               </div>
@@ -382,8 +385,9 @@ export function EditInvoiceModal({
                   type="number"
                   min="0"
                   step="0.01"
+                  placeholder="0"
                   value={paidAmount}
-                  onChange={(e) => setPaidAmount(Math.max(0, Number(e.target.value) || 0))}
+                  onChange={(e) => setPaidAmount(normalizeAmountInput(e.target.value))}
                   className="input-field"
                 />
               </div>
